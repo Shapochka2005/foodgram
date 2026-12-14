@@ -5,20 +5,17 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
-from django.views.generic import RedirectView
+
+from recipes.views import short_link_redirect
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    # Короткие ссылки вида /s/<id>/ ведут на страницу рецепта.
     path(
-        's/<int:pk>/',
-        RedirectView.as_view(url='/recipes/%(pk)s', permanent=False),
+        's/<str:short_code>/',
+        short_link_redirect,
         name='short-link',
     ),
-    # Явные маршруты подписок объявляем до djoser, чтобы
-    # users/subscriptions/ не был перехвачен как users/<id>/.
     path('api/', include('users.urls')),
-    path('api/', include('djoser.urls')),
     path('api/auth/', include('djoser.urls.authtoken')),
     path('api/', include('recipes.urls')),
 ]

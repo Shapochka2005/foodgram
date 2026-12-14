@@ -1,30 +1,26 @@
 from django.contrib.auth.models import AbstractUser
-from django.core.validators import RegexValidator
 from django.db import models
 
-
-login_validator = RegexValidator(
-    regex=r'^[\w.@+-]+\Z',
-    message='Введите корректный юзернейм: разрешены только буквы, '
-            'цифры и символы @/./+/-/_.',
-)
+from .constants import MAX_LENGTH_FIRST_NAME, MAX_LENGTH_LAST_NAME
 
 
 class User(AbstractUser):
     """Пользователь Foodgram. Вход выполняется по email."""
 
     email = models.EmailField('Адрес электронной почты', unique=True)
+    first_name = models.CharField(
+        'Имя',
+        max_length=MAX_LENGTH_FIRST_NAME,
+    )
+    last_name = models.CharField(
+        'Фамилия',
+        max_length=MAX_LENGTH_LAST_NAME,
+    )
     avatar = models.ImageField(
         'Аватар',
         upload_to='users/avatars/',
         null=True,
         blank=True,
-    )
-    username = models.CharField(
-        'Юзернейм',
-        max_length=150,
-        unique=True,
-        validators=[login_validator],
     )
 
     USERNAME_FIELD = 'email'
@@ -33,7 +29,7 @@ class User(AbstractUser):
     class Meta(AbstractUser.Meta):
         verbose_name = 'Пользователь'
         verbose_name_plural = 'Пользователи'
-        ordering = ('id',)
+        ordering = ('last_name', 'first_name')
 
     def __str__(self):
         return self.username

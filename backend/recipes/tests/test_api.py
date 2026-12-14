@@ -307,6 +307,15 @@ class RecipeCreateTests(RecipesApiTestCase):
 
 
 class RecipeChangeTests(RecipesApiTestCase):
+    def test_put_is_not_allowed(self):
+        self.authenticate()
+        response = self.client.put(
+            f'/api/recipes/{self.recipe.id}/',
+            self.payload(),
+            format='json',
+        )
+        self.assertEqual(response.status_code, 405)
+
     def test_patch_by_author(self):
         self.authenticate()
         response = self.client.patch(
@@ -443,6 +452,10 @@ class FavoriteAndCartTests(RecipesApiTestCase):
 
 
 class ShortLinkTests(RecipesApiTestCase):
+    def test_short_code_is_generated(self):
+        self.assertEqual(len(self.recipe.short_code), 6)
+        self.assertTrue(self.recipe.short_code.isalnum())
+
     def test_get_link(self):
         response = self.client.get(
             f'/api/recipes/{self.recipe.id}/get-link/',
@@ -450,15 +463,15 @@ class ShortLinkTests(RecipesApiTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.data['short-link'],
-            f'http://testserver/s/{self.recipe.id}/',
+            f'http://testserver/s/{self.recipe.short_code}/',
         )
 
     def test_short_link_redirects_to_recipe(self):
-        response = self.client.get(f'/s/{self.recipe.id}/')
+        response = self.client.get(f'/s/{self.recipe.short_code}/')
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
             response['Location'],
-            f'/recipes/{self.recipe.id}',
+            f'http://testserver/recipes/{self.recipe.id}/',
         )
 
 

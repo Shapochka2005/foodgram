@@ -1,12 +1,8 @@
-from djoser.serializers import (
-    UserCreateSerializer as DjoserUserCreateSerializer,
-)
+from drf_extra_fields.fields import Base64ImageField
 from rest_framework import serializers
 
-from foodgram.fields import Base64ImageField
 from foodgram.utils import get_file_url
 from recipes.minified import RecipeMinifiedSerializer
-from recipes.models import Recipe
 
 from .models import Subscription, User
 
@@ -32,35 +28,17 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_is_subscribed(self, obj):
         request = self.context.get('request')
-        if request is None or request.user.is_anonymous:
-            return False
-        return Subscription.objects.filter(
-            user=request.user,
-            author=obj,
-        ).exists()
+        return bool(
+            request
+            and request.user.is_authenticated
+            and Subscription.objects.filter(
+                user=request.user,
+                author=obj,
+            ).exists()
+        )
 
     def get_avatar(self, obj):
         return get_file_url(obj, 'avatar', self.context.get('request'))
-
-
-class UserCreateSerializer(DjoserUserCreateSerializer):
-    """Регистрация пользователя."""
-
-    class Meta:
-        model = User
-        fields = (
-            'email',
-            'id',
-            'username',
-            'first_name',
-            'last_name',
-            'password',
-        )
-        read_only_fields = ('id',)
-        extra_kwargs = {
-            'first_name': {'required': True, 'allow_blank': False},
-            'last_name': {'required': True, 'allow_blank': False},
-        }
 
 
 class AvatarSerializer(serializers.ModelSerializer):
@@ -98,7 +76,7 @@ class UserWithRecipesSerializer(UserSerializer):
         request = self.context.get('request')
         recipes = obj.recipes.all()
         limit = request.query_params.get('recipes_limit') if request else None
-        if limit and str(limit).isdigit():
+        if limit and str(limit).isdigit() and int(limit) > 0:
             recipes = recipes[:int(limit)]
         serializer = RecipeMinifiedSerializer(
             recipes,
@@ -111,6 +89,29 @@ class UserWithRecipesSerializer(UserSerializer):
         return obj.recipes.count()
 
 
-def get_recipe_queryset_for_subscriptions(user):
-    """Рецепты пользователя, отсортированные по дате публикации."""
-    return Recipe.objects.filter(author=user)
+class SubscriptionSerializer(serializers.ModelSerializer):
+    """Сохранение и валидация подписки."""
+
+    class Meta:
+        model = Subscription
+        fields = ('user', 'author')
+
+    def validate(self, attrs):
+        if attrs['user'] == attrs['author']:
+            raise serializers.ValidationError(
+                'Нельзя подписаться на самого себя.'
+            )
+        if Subscription.objects.filter(
+            user=attrs['user'],
+            author=attrs['author'],
+        ).exists():
+            raise serializers.ValidationError(
+                'Вы уже подписаны на этого автора.'
+            )
+        return attrs
+
+    def to_representation(self, instance):
+        return UserWithRecipesSerializer(
+            instance.author,
+            context=self.context,
+        ).data

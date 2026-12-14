@@ -151,6 +151,15 @@ class ProfileTests(UsersApiTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.data['is_subscribed'])
 
+    def test_user_detail_is_read_only(self):
+        self.authenticate()
+        response = self.client.put(
+            f'/api/users/{self.author.id}/',
+            {'first_name': 'Новое'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 405)
+
     def test_users_list_supports_pagination(self):
         for index in range(5):
             User.objects.create_user(

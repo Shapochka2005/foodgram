@@ -1,11 +1,18 @@
+from drf_extra_fields.fields import Base64ImageField
 from rest_framework import serializers
 
-from foodgram.fields import Base64ImageField
 from foodgram.utils import get_file_url
 from users.serializers import UserSerializer
 
 from .minified import RecipeMinifiedSerializer
-from .models import Ingredient, Recipe, RecipeIngredient, Tag
+from .models import (
+    Favorite,
+    Ingredient,
+    Recipe,
+    RecipeIngredient,
+    ShoppingCart,
+    Tag,
+)
 
 
 class TagSerializer(serializers.ModelSerializer):
@@ -36,14 +43,17 @@ class IngredientInRecipeSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class RecipeIngredientWriteSerializer(serializers.Serializer):
+class RecipeIngredientWriteSerializer(serializers.ModelSerializer):
     """Входной формат ингредиента при создании рецепта."""
 
     id = serializers.PrimaryKeyRelatedField(
         queryset=Ingredient.objects.all(),
         source='ingredient',
     )
-    amount = serializers.IntegerField(min_value=1)
+
+    class Meta:
+        model = RecipeIngredient
+        fields = ('id', 'amount')
 
 
 class RecipeSerializer(RecipeMinifiedSerializer):
@@ -76,27 +86,61 @@ class RecipeSerializer(RecipeMinifiedSerializer):
 
     def get_is_favorited(self, obj):
         request = self.context.get('request')
-        if request is None or request.user.is_anonymous:
-            return False
-        return obj.favorites.filter(user=request.user).exists()
+        return bool(
+            request
+            and request.user.is_authenticated
+            and obj.favorites.filter(user=request.user).exists()
+        )
 
     def get_is_in_shopping_cart(self, obj):
         request = self.context.get('request')
-        if request is None or request.user.is_anonymous:
-            return False
-        return obj.shopping_cart.filter(user=request.user).exists()
+        return bool(
+            request
+            and request.user.is_authenticated
+            and obj.shopping_cart.filter(user=request.user).exists()
+        )
+
+
+class UserRecipeSerializer(serializers.ModelSerializer):
+    """Общая логика избранного и списка покупок."""
+
+    error_message = 'Рецепт уже добавлен.'
+
+    class Meta:
+        fields = ('user', 'recipe')
+
+    def validate(self, attrs):
+        manager = self.Meta.model.objects
+        if manager.filter(
+            user=attrs['user'],
+            recipe=attrs['recipe'],
+        ).exists():
+            raise serializers.ValidationError(self.error_message)
+        return attrs
+
+    def to_representation(self, instance):
+        return RecipeMinifiedSerializer(
+            instance.recipe,
+            context=self.context,
+        ).data
+
+
+class FavoriteSerializer(UserRecipeSerializer):
+    error_message = 'Рецепт уже добавлен в избранное.'
+
+    class Meta(UserRecipeSerializer.Meta):
+        model = Favorite
+
+
+class ShoppingCartSerializer(UserRecipeSerializer):
+    error_message = 'Рецепт уже добавлен в список покупок.'
+
+    class Meta(UserRecipeSerializer.Meta):
+        model = ShoppingCart
 
 
 class RecipeWriteSerializer(serializers.ModelSerializer):
     """Создание и редактирование рецепта."""
-
-    UPDATE_REQUIRED_FIELDS = (
-        'ingredients',
-        'tags',
-        'name',
-        'text',
-        'cooking_time',
-    )
 
     ingredients = RecipeIngredientWriteSerializer(
         many=True,
@@ -120,16 +164,17 @@ class RecipeWriteSerializer(serializers.ModelSerializer):
             'cooking_time',
         )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['image'].required = self.instance is None
+
+    def validate_image(self, value):
+        if not value:
+            raise serializers.ValidationError('Обязательное поле.')
+        return value
+
     def validate(self, attrs):
-        if self.instance is not None:
-            missing = {
-                field: 'Обязательное поле.'
-                for field in self.UPDATE_REQUIRED_FIELDS
-                if field not in self.initial_data
-            }
-            if missing:
-                raise serializers.ValidationError(missing)
-        if self.instance is None and 'image' not in attrs:
+        if 'image' in attrs and attrs['image'] is None:
             raise serializers.ValidationError(
                 {'image': 'Обязательное поле.'}
             )
@@ -172,18 +217,13 @@ class RecipeWriteSerializer(serializers.ModelSerializer):
         return recipe
 
     def update(self, instance, validated_data):
-        tags = validated_data.pop('tags', None)
-        ingredients = validated_data.pop('ingredients', None)
+        tags = validated_data.pop('tags')
+        ingredients = validated_data.pop('ingredients')
 
-        for field, value in validated_data.items():
-            setattr(instance, field, value)
-        instance.save()
-
-        if tags is not None:
-            instance.tags.set(tags)
-        if ingredients is not None:
-            instance.recipe_ingredients.all().delete()
-            self._create_ingredients(instance, ingredients)
+        instance = super().update(instance, validated_data)
+        instance.tags.set(tags)
+        instance.recipe_ingredients.all().delete()
+        self._create_ingredients(instance, ingredients)
         return instance
 
     def to_representation(self, instance):
