@@ -5,7 +5,6 @@ from django.db import models
 from django.utils import timezone
 
 from users.models import User
-
 from .constants import (
     MAX_COOKING_TIME,
     MAX_INGREDIENT_AMOUNT,
@@ -19,13 +18,6 @@ from .constants import (
     SHORT_CODE_ALPHABET,
     SHORT_CODE_LENGTH,
 )
-
-
-def generate_short_code():
-    return ''.join(
-        secrets.choice(SHORT_CODE_ALPHABET)
-        for _ in range(SHORT_CODE_LENGTH)
-    )
 
 
 class Tag(models.Model):
@@ -137,17 +129,23 @@ class Recipe(models.Model):
     def __str__(self):
         return self.name
 
-    @staticmethod
-    def _get_unique_short_code():
-        while True:
-            code = generate_short_code()
-            if not Recipe.objects.filter(short_code=code).exists():
-                return code
-
     def save(self, *args, **kwargs):
         if not self.short_code:
             self.short_code = self._get_unique_short_code()
         super().save(*args, **kwargs)
+
+    @staticmethod
+    def _generate_short_code():
+        return ''.join(
+            secrets.choice(SHORT_CODE_ALPHABET)
+            for _ in range(SHORT_CODE_LENGTH)
+        )
+
+    def _get_unique_short_code(self):
+        while True:
+            code = self._generate_short_code()
+            if not Recipe.objects.filter(short_code=code).exists():
+                return code
 
 
 class RecipeIngredient(models.Model):
@@ -176,7 +174,7 @@ class RecipeIngredient(models.Model):
     class Meta:
         verbose_name = 'Ингредиент рецепта'
         verbose_name_plural = 'Ингредиенты рецептов'
-        ordering = ('id',)
+        ordering = ('ingredient__name',)
         constraints = [
             models.UniqueConstraint(
                 fields=('recipe', 'ingredient'),

@@ -8,7 +8,6 @@ from rest_framework.permissions import (
 from rest_framework.response import Response
 
 from foodgram.pagination import LimitPageNumberPagination
-
 from .models import Subscription, User
 from .serializers import (
     AvatarSerializer,
@@ -80,28 +79,30 @@ class UserViewSet(DjoserUserViewSet):
 
     @action(
         detail=False,
-        methods=('put', 'delete'),
+        methods=('put',),
         permission_classes=(IsAuthenticated,),
         url_path='me/avatar',
     )
     def avatar(self, request):
-        if request.method == 'PUT':
-            serializer = AvatarSerializer(
+        serializer = AvatarSerializer(
+            request.user,
+            data=request.data,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        if request.user.avatar:
+            request.user.avatar.delete(save=False)
+        serializer.save()
+        return Response(
+            UserAvatarResponseSerializer(
                 request.user,
-                data=request.data,
                 context={'request': request},
-            )
-            serializer.is_valid(raise_exception=True)
-            if request.user.avatar:
-                request.user.avatar.delete(save=False)
-            serializer.save()
-            return Response(
-                UserAvatarResponseSerializer(
-                    request.user,
-                    context={'request': request},
-                ).data,
-                status=status.HTTP_200_OK,
-            )
+            ).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @avatar.mapping.delete
+    def delete_avatar(self, request):
         if request.user.avatar:
             request.user.avatar.delete(save=True)
         return Response(status=status.HTTP_204_NO_CONTENT)

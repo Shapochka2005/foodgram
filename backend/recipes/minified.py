@@ -2,7 +2,6 @@
 from rest_framework import serializers
 
 from foodgram.utils import get_file_url
-
 from .models import Recipe
 
 

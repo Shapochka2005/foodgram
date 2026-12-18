@@ -9,7 +9,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from foodgram.pagination import LimitPageNumberPagination
-
 from .filters import IngredientFilter, RecipeFilter
 from .models import (
     Favorite,
@@ -55,10 +54,6 @@ class RecipeViewSet(viewsets.ModelViewSet):
         if self.action in ('create', 'partial_update'):
             return RecipeWriteSerializer
         return RecipeSerializer
-
-    def partial_update(self, request, *args, **kwargs):
-        kwargs['partial'] = False
-        return self.update(request, *args, **kwargs)
 
     @action(
         detail=True,

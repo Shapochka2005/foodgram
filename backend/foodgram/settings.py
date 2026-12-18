@@ -125,6 +125,10 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTH_USER_MODEL = 'users.User'
 
+AUTHENTICATION_BACKENDS = [
+    'users.backends.EmailOrUsernameBackend',
+]
+
 LANGUAGE_CODE = 'ru-ru'
 
 TIME_ZONE = 'UTC'

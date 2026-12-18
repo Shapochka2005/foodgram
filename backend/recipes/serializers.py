@@ -3,7 +3,6 @@ from rest_framework import serializers
 
 from foodgram.utils import get_file_url
 from users.serializers import UserSerializer
-
 from .minified import RecipeMinifiedSerializer
 from .models import (
     Favorite,
@@ -174,10 +173,6 @@ class RecipeWriteSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        if 'image' in attrs and attrs['image'] is None:
-            raise serializers.ValidationError(
-                {'image': 'Обязательное поле.'}
-            )
         ingredients = attrs.get('ingredients')
         if ingredients is not None:
             ids = [item['ingredient'].id for item in ingredients]
@@ -217,13 +212,15 @@ class RecipeWriteSerializer(serializers.ModelSerializer):
         return recipe
 
     def update(self, instance, validated_data):
-        tags = validated_data.pop('tags')
-        ingredients = validated_data.pop('ingredients')
+        tags = validated_data.pop('tags', None)
+        ingredients = validated_data.pop('ingredients', None)
 
         instance = super().update(instance, validated_data)
-        instance.tags.set(tags)
-        instance.recipe_ingredients.all().delete()
-        self._create_ingredients(instance, ingredients)
+        if tags is not None:
+            instance.tags.set(tags)
+        if ingredients is not None:
+            instance.recipe_ingredients.all().delete()
+            self._create_ingredients(instance, ingredients)
         return instance
 
     def to_representation(self, instance):

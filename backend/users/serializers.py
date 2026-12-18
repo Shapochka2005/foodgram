@@ -3,7 +3,6 @@ from rest_framework import serializers
 
 from foodgram.utils import get_file_url
 from recipes.minified import RecipeMinifiedSerializer
-
 from .models import Subscription, User
 
 

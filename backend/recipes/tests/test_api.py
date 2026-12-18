@@ -341,16 +341,16 @@ class RecipeChangeTests(RecipesApiTestCase):
             300,
         )
 
-    def test_patch_without_required_field(self):
+    def test_patch_only_name(self):
         self.authenticate()
         response = self.client.patch(
             f'/api/recipes/{self.recipe.id}/',
-            {'name': 'Без ингредиентов'},
+            {'name': 'Только имя'},
             format='json',
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('ingredients', response.data)
-        self.assertIn('tags', response.data)
+        self.assertEqual(response.status_code, 200)
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.name, 'Только имя')
 
     def test_patch_by_other_user_is_forbidden(self):
         self.authenticate(self.reader)
